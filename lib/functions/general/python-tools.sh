@@ -104,6 +104,8 @@ function prepare_python_and_pip() {
 		"PYTHONUNBUFFERED=yes"
 		"PYTHONPYCACHEPREFIX=${PYTHON3_INFO[PYCACHEPREFIX]}"
 		"PATH='${PYTHON3_INFO[USERBASE]}/bin:${PATH}'"
+		"BERKELEYDB_DIR=/usr/lib/$(arch)-linux-gnu" # arch-dependent
+		"BERKELEYDB_INCDIR=/usr/include"            # Always
 	)
 
 	# If the hash file exists, we're done.
