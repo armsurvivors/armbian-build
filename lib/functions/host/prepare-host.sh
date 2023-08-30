@@ -209,6 +209,7 @@ function adaptative_prepare_host_dependencies() {
 	### 'python3-yaml' is needed by configng's parse_desktop_yaml.py during
 	###   BUILD_DESKTOP=yes (config-desktop.sh::interactive_desktop_main_configuration).
 	host_dependencies+=("python::python3" "python::libpython3-dev" "python::libffi-dev" "python::python3-yaml")
+	host_dependencies+=("python::libdb-dev") # For Python's berkeleydb package (requirements.txt) to build correctly
 
 	# Needed for some u-boot's, lest "tools/mkeficapsule.c:21:10: fatal error: gnutls/gnutls.h"
 	host_dependencies+=("build-tools::libgnutls28-dev")
