@@ -42,7 +42,8 @@ def download_using_armbian(exec_cmd: list[str], params: dict, counter: int, tota
 				"SKIP_LOG_ARCHIVE": "yes",  # Don't waste time and conflicts trying to archive logs at this point
 				# ORAS reads the registry login from $HOME/.docker/config.json. Without HOME it pulls
 				# anonymously, and private ghcr.io packages fail with "unauthorized".
-				**({"HOME": os.environ["HOME"]} if os.environ.get("HOME") else {})
+				**({"HOME": os.environ["HOME"]} if os.environ.get("HOME") else {}),
+				"MEMOIZE_TTL_FORCE": "86400" # Absolutely trust the memoize cache, don't try to refresh anything for 24 hours @TODO get this from parent
 			},
 			stderr=subprocess.PIPE
 		)
