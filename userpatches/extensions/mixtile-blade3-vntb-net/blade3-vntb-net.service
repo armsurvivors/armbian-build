@@ -1,0 +1,16 @@
+[Unit]
+Description=Mixtile Blade 3: Ethernet over the U.2 PCIe link (vNTB)
+ConditionPathExists=/sys/class/pci_epc/a40000000.pcie-ep
+After=systemd-networkd.service systemd-modules-load.service
+Wants=systemd-networkd.service
+
+[Service]
+Type=simple
+RemainAfterExit=yes
+# Waits for the peer board (no timeout); set ROLE to ep/rc to skip the detection.
+Environment=ROLE=auto
+EnvironmentFile=-/etc/default/blade3-vntb-net
+ExecStart=/usr/sbin/blade3-vntb-net.sh ${ROLE}
+
+[Install]
+WantedBy=multi-user.target
