@@ -23,6 +23,24 @@ function extension_prepare_config__prepare_mluc() {
 	declare -g EXTRA_BSP_NAME="${EXTRA_BSP_NAME}-mluc" # Unique bsp name for this extension: more like ubuntu cloud
 }
 
+# The BSP tweak below removes armbian-autologin-agetty, which the core serial-getty@ override (CONSOLE_AUTOLOGIN) runs.
+# Replace the core overrides with plain agetty root autologin, as the core did before that helper existed.
+function pre_customize_image__mluc_plain_agetty_autologin() {
+	[[ "${CONSOLE_AUTOLOGIN}" != "yes" ]] && return 0
+	display_alert "Plain agetty root autologin on getty@ and serial-getty@" "${EXTENSION}" "info"
+	declare getty_unit
+	for getty_unit in getty@ serial-getty@; do
+		mkdir -p "${SDCARD}/etc/systemd/system/${getty_unit}.service.d"
+		cat <<- EOF > "${SDCARD}/etc/systemd/system/${getty_unit}.service.d/override.conf"
+			[Service]
+			ExecStart=
+			ExecStart=-/sbin/agetty --noissue --autologin root %I \$TERM
+			Type=idle
+		EOF
+	done
+	return 0
+}
+
 # Tweak the BSP, removing a bunch of stuff that's great for interactive end-users and memory-deprived systems,
 # but not so much for something is is provisioned like a cloud instance.
 # @TODO: terrible way, just delete stuff, most stuff will error out at runtime. rethink.
