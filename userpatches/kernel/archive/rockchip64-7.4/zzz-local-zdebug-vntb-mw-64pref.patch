@@ -1,0 +1,41 @@
+From c529b60bcd7f250a9f9f2dc464e55ff81a0b2f9b Mon Sep 17 00:00:00 2001
+From: Ricardo Pardini <ricardo@pardini.net>
+Date: Sun, 29 Nov 2026 21:07:05 +0100
+Subject: [PATCH] DEBUG: pci-epf-vntb: mw_64pref module param (test only, do
+ not send)
+
+---
+ drivers/pci/endpoint/functions/pci-epf-vntb.c | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/pci/endpoint/functions/pci-epf-vntb.c b/drivers/pci/endpoint/functions/pci-epf-vntb.c
+index 9be83e6c17eaf..4676797774519 100644
+--- a/drivers/pci/endpoint/functions/pci-epf-vntb.c
++++ b/drivers/pci/endpoint/functions/pci-epf-vntb.c
+@@ -1361,6 +1361,10 @@ static void epf_ntb_db_bar_clear(struct epf_ntb *ntb)
+  *
+  * Returns: Zero for success, or an error code in case of failure
+  */
++static bool mw_64pref;
++module_param(mw_64pref, bool, 0644);
++MODULE_PARM_DESC(mw_64pref, "Memory window BARs 64-bit prefetchable (DEBUG)");
++
+ static int epf_ntb_mw_bar_init(struct epf_ntb *ntb)
+ {
+ 	bool shared;
+@@ -1380,9 +1384,11 @@ static int epf_ntb_mw_bar_init(struct epf_ntb *ntb)
+ 			ntb->epf->bar[barno].size = size;
+ 			ntb->epf->bar[barno].addr = NULL;
+ 			ntb->epf->bar[barno].phys_addr = 0;
+-			ntb->epf->bar[barno].flags |= upper_32_bits(size) ?
++			ntb->epf->bar[barno].flags |= (upper_32_bits(size) || mw_64pref) ?
+ 					PCI_BASE_ADDRESS_MEM_TYPE_64 :
+ 					PCI_BASE_ADDRESS_MEM_TYPE_32;
++			if (mw_64pref)
++				ntb->epf->bar[barno].flags |= PCI_BASE_ADDRESS_MEM_PREFETCH;
+ 
+ 			ret = pci_epc_set_bar(ntb->epf->epc,
+ 					      ntb->epf->func_no,
+-- 
+2.47.3
+
