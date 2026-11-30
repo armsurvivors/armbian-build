@@ -1,0 +1,56 @@
+From d6900cc0753719ca829028db3927a3c6826746bb Mon Sep 17 00:00:00 2001
+From: Ricardo Pardini <ricardo@pardini.net>
+Date: Sun, 29 Nov 2026 21:07:04 +0100
+Subject: [PATCH] PCI: endpoint: pci-epf-vntb: Report the BAR alignment for
+ memory windows
+
+WIP (rebased on Koichiro's v10): an MW that owns its BAR is mapped with
+BAR Match Mode, so the translated address must be aligned to the BAR
+size; a 4K addr_align makes ntb_transport allocate misaligned buffers
+and set_trans fails ("Failed to program IB window") for MWs larger than
+the allocator's natural alignment (1 MB CMA). Shared MW/DMA BARs use
+address match and need the EPC alignment.
+---
+ drivers/pci/endpoint/functions/pci-epf-vntb.c | 21 ++++++++++++++++---
+ 1 file changed, 18 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/pci/endpoint/functions/pci-epf-vntb.c b/drivers/pci/endpoint/functions/pci-epf-vntb.c
+index 55ebd94330f3a..9be83e6c17eaf 100644
+--- a/drivers/pci/endpoint/functions/pci-epf-vntb.c
++++ b/drivers/pci/endpoint/functions/pci-epf-vntb.c
+@@ -2257,14 +2257,29 @@ static int vntb_epf_mw_get_align(struct ntb_dev *ndev, int pidx, int idx,
+ {
+ 	struct epf_ntb *ntb = ntb_ndev(ndev);
+ 	enum pci_barno barno = ntb->epf_ntb_bar[BAR_MW1 + idx];
++	const struct pci_epc_features *epc_features;
+ 	resource_size_t aalign = SZ_4K;
+ 	u64 size = ntb->mws_size[idx];
+ 
+-	if (epf_ntb_dma_shares_bar(ntb, barno) && ntb->dma->mw_fallback) {
+-		size = ntb->epf->bar[barno].size;
+-		aalign = size;
++	if (epf_ntb_dma_shares_bar(ntb, barno)) {
++		if (ntb->dma->mw_fallback) {
++			size = ntb->epf->bar[barno].size;
++			aalign = size;
++		}
++	} else {
++		/*
++		 * The MW owns the whole BAR, and the EPC maps the BAR to the
++		 * translated address (e.g. DWC BAR Match Mode iATU), so that
++		 * address must be aligned to the BAR size.
++		 */
++		aalign = roundup_pow_of_two(ntb->epf->bar[barno].size);
+ 	}
+ 
++	epc_features = pci_epc_get_features(ntb->epf->epc, ntb->epf->func_no,
++					    ntb->epf->vfunc_no);
++	if (epc_features && epc_features->align)
++		aalign = max_t(resource_size_t, aalign, epc_features->align);
++
+ 	if (addr_align)
+ 		*addr_align = max_t(resource_size_t, SZ_4K, aalign);
+ 
+-- 
+2.47.3
+
