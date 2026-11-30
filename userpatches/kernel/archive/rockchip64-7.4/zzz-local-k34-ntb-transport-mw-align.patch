@@ -1,0 +1,37 @@
+From 9f7d513f4c12770b9694d6d3d17a1d5ad2654018 Mon Sep 17 00:00:00 2001
+From: Ricardo Pardini <ricardo@pardini.net>
+Date: Sun, 29 Nov 2026 20:13:32 +0100
+Subject: [PATCH] NTB: ntb_transport: Keep the CPU and DMA addresses in step
+ when aligning the MW buffer
+
+WIP: ntb_alloc_mw_buffer() aligns virt_addr with PTR_ALIGN() and dma_addr
+with ALIGN() independently. With a remapped buffer (non-coherent DMA,
+vmalloc-area CPU address) they are not congruent modulo align, so the
+CPU reads the receive ring at a different place than where the peer
+writes it. Seen with a 16 MB vNTB memory window on RK3588: peer->local
+traffic never arrives.
+---
+ drivers/ntb/ntb_transport.c | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/ntb/ntb_transport.c b/drivers/ntb/ntb_transport.c
+index f9caa1a653c5b..14a501e907b85 100644
+--- a/drivers/ntb/ntb_transport.c
++++ b/drivers/ntb/ntb_transport.c
+@@ -813,7 +813,12 @@ static int ntb_alloc_mw_buffer(struct ntb_transport_mw *mw,
+ 	 */
+ 	if (!IS_ALIGNED(dma_addr, align)) {
+ 		if (mw->alloc_size > mw->buff_size) {
+-			virt_addr = PTR_ALIGN(alloc_addr, align);
++			/*
++			 * Move the CPU pointer by the same offset as the DMA
++			 * address: the two are not congruent modulo align when
++			 * the buffer is remapped (e.g. non-coherent DMA).
++			 */
++			virt_addr = alloc_addr + (ALIGN(dma_addr, align) - dma_addr);
+ 			dma_addr = ALIGN(dma_addr, align);
+ 		} else {
+ 			rc = -ENOMEM;
+-- 
+2.47.3
+
