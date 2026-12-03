@@ -1,0 +1,222 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ricardo Pardini <ricardo@pardini.net>
+Date: Thu, 3 Dec 2026 23:56:10 +0100
+Subject: [PATCH 1/3] arm64: dts: rockchip: Move RK3588 OTP cells into a fixed
+ layout
+
+The RK3588 OTP describes its cells as direct children of the OTP node,
+which is the deprecated syntax predating NVMEM layouts. It does not
+allow a compatible on a cell, which describing the CPU ID cell needs.
+
+Move the cells into a fixed layout, as already done for RK3528, RK3562
+and RK356x. Labels and node names stay the same, so the cells keep their
+names and existing references keep working.
+---
+ arch/arm64/boot/dts/rockchip/rk3588-base.dtsi | 68 ++++++++++---------
+ 1 file changed, 36 insertions(+), 32 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi b/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi
+index aa69fd3793fd6..bbc74cdd01845 100644
+--- a/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi
++++ b/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi
+@@ -3361,48 +3361,52 @@ otp: efuse@fecc0000 {
+ 		resets = <&cru SRST_OTPC_NS>, <&cru SRST_P_OTPC_NS>,
+ 			 <&cru SRST_OTPC_ARB>;
+ 		reset-names = "otp", "apb", "arb";
+-		#address-cells = <1>;
+-		#size-cells = <1>;
+ 
+-		cpu_code: cpu-code@2 {
+-			reg = <0x02 0x2>;
+-		};
++		nvmem-layout {
++			compatible = "fixed-layout";
++			#address-cells = <1>;
++			#size-cells = <1>;
+ 
+-		otp_id: id@7 {
+-			reg = <0x07 0x10>;
+-		};
++			cpu_code: cpu-code@2 {
++				reg = <0x02 0x2>;
++			};
+ 
+-		cpub0_leakage: cpu-leakage@17 {
+-			reg = <0x17 0x1>;
+-		};
++			otp_id: id@7 {
++				reg = <0x07 0x10>;
++			};
+ 
+-		cpub1_leakage: cpu-leakage@18 {
+-			reg = <0x18 0x1>;
+-		};
++			cpub0_leakage: cpu-leakage@17 {
++				reg = <0x17 0x1>;
++			};
+ 
+-		cpul_leakage: cpu-leakage@19 {
+-			reg = <0x19 0x1>;
+-		};
++			cpub1_leakage: cpu-leakage@18 {
++				reg = <0x18 0x1>;
++			};
+ 
+-		log_leakage: log-leakage@1a {
+-			reg = <0x1a 0x1>;
+-		};
++			cpul_leakage: cpu-leakage@19 {
++				reg = <0x19 0x1>;
++			};
+ 
+-		gpu_leakage: gpu-leakage@1b {
+-			reg = <0x1b 0x1>;
+-		};
++			log_leakage: log-leakage@1a {
++				reg = <0x1a 0x1>;
++			};
+ 
+-		otp_cpu_version: cpu-version@1c {
+-			reg = <0x1c 0x1>;
+-			bits = <3 3>;
+-		};
++			gpu_leakage: gpu-leakage@1b {
++				reg = <0x1b 0x1>;
++			};
+ 
+-		npu_leakage: npu-leakage@28 {
+-			reg = <0x28 0x1>;
+-		};
++			otp_cpu_version: cpu-version@1c {
++				reg = <0x1c 0x1>;
++				bits = <3 3>;
++			};
+ 
+-		codec_leakage: codec-leakage@29 {
+-			reg = <0x29 0x1>;
++			npu_leakage: npu-leakage@28 {
++				reg = <0x28 0x1>;
++			};
++
++			codec_leakage: codec-leakage@29 {
++				reg = <0x29 0x1>;
++			};
+ 		};
+ 	};
+ 
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ricardo Pardini <ricardo@pardini.net>
+Date: Thu, 3 Dec 2026 23:56:30 +0100
+Subject: [PATCH 2/3] arm64: dts: rockchip: Derive GMAC MAC addresses from OTP
+ on RK3588
+
+RK3588 boards without dedicated storage for a MAC address only get a
+stable one if the bootloader derives it from the CPU ID and patches it
+into the device tree, which not every boot flow does.
+
+Mark the CPU ID cell as such and reference it from both GMACs as their
+unique ID, so that the addresses can be derived from the device tree
+alone, whatever the bootloader. Each GMAC gets the address of its
+"ethernetN" alias, as with the bootloaders. Boards which store a MAC
+address of their own can reference it instead.
+
+Note that the GMACs then depend on the OTP memory being accessible,
+which nothing else in the RK3588 device tree has required so far.
+---
+ arch/arm64/boot/dts/rockchip/rk3588-base.dtsi  | 3 +++
+ arch/arm64/boot/dts/rockchip/rk3588-extra.dtsi | 2 ++
+ 2 files changed, 5 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi b/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi
+index bbc74cdd01845..6304365d29f98 100644
+--- a/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi
++++ b/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi
+@@ -2301,6 +2301,8 @@ gmac1: ethernet@fe1c0000 {
+ 		clock-names = "stmmaceth", "clk_mac_ref",
+ 			      "pclk_mac", "aclk_mac",
+ 			      "ptp_ref";
++		nvmem-cells = <&otp_id>;
++		nvmem-cell-names = "unique-id";
+ 		power-domains = <&power RK3588_PD_GMAC>;
+ 		resets = <&cru SRST_A_GMAC1>;
+ 		reset-names = "stmmaceth";
+@@ -3372,6 +3374,7 @@ cpu_code: cpu-code@2 {
+ 			};
+ 
+ 			otp_id: id@7 {
++				compatible = "rockchip,cpuid";
+ 				reg = <0x07 0x10>;
+ 			};
+ 
+diff --git a/arch/arm64/boot/dts/rockchip/rk3588-extra.dtsi b/arch/arm64/boot/dts/rockchip/rk3588-extra.dtsi
+index 2bcf30d8a338d..2076f33a10f3e 100644
+--- a/arch/arm64/boot/dts/rockchip/rk3588-extra.dtsi
++++ b/arch/arm64/boot/dts/rockchip/rk3588-extra.dtsi
+@@ -544,6 +544,8 @@ gmac0: ethernet@fe1b0000 {
+ 		clock-names = "stmmaceth", "clk_mac_ref",
+ 			      "pclk_mac", "aclk_mac",
+ 			      "ptp_ref";
++		nvmem-cells = <&otp_id>;
++		nvmem-cell-names = "unique-id";
+ 		power-domains = <&power RK3588_PD_GMAC>;
+ 		resets = <&cru SRST_A_GMAC0>;
+ 		reset-names = "stmmaceth";
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ricardo Pardini <ricardo@pardini.net>
+Date: Thu, 3 Dec 2026 23:56:42 +0100
+Subject: [PATCH 3/3] arm64: dts: rockchip: Derive GMAC MAC addresses from OTP
+ on RK356x
+
+RK356x boards without dedicated storage for a MAC address only get a
+stable one if the bootloader derives it from the CPU ID and patches it
+into the device tree, which not every boot flow does.
+
+Mark the CPU ID cell as such and reference it from the GMACs as their
+unique ID, so that the addresses can be derived from the device tree
+alone, whatever the bootloader. Each GMAC gets the address of its
+"ethernetN" alias, as with the bootloaders. Boards which store a MAC
+address of their own can reference it instead.
+
+Note that the GMACs then depend on the OTP memory being accessible,
+which nothing else in the RK356x device trees has required so far.
+---
+ arch/arm64/boot/dts/rockchip/rk3568.dtsi      | 2 ++
+ arch/arm64/boot/dts/rockchip/rk356x-base.dtsi | 3 +++
+ 2 files changed, 5 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/rockchip/rk3568.dtsi b/arch/arm64/boot/dts/rockchip/rk3568.dtsi
+index 2f42bf26fd9bf..e9b5f2ecdd20f 100644
+--- a/arch/arm64/boot/dts/rockchip/rk3568.dtsi
++++ b/arch/arm64/boot/dts/rockchip/rk3568.dtsi
+@@ -272,6 +272,8 @@ gmac0: ethernet@fe2a0000 {
+ 			      "mac_clk_tx", "clk_mac_refout",
+ 			      "aclk_mac", "pclk_mac",
+ 			      "clk_mac_speed", "ptp_ref";
++		nvmem-cells = <&otp_id>;
++		nvmem-cell-names = "unique-id";
+ 		resets = <&cru SRST_A_GMAC0>;
+ 		reset-names = "stmmaceth";
+ 		rockchip,grf = <&grf>;
+diff --git a/arch/arm64/boot/dts/rockchip/rk356x-base.dtsi b/arch/arm64/boot/dts/rockchip/rk356x-base.dtsi
+index 1a4562df20ee5..7d660d2c16c96 100644
+--- a/arch/arm64/boot/dts/rockchip/rk356x-base.dtsi
++++ b/arch/arm64/boot/dts/rockchip/rk356x-base.dtsi
+@@ -710,6 +710,8 @@ gmac1: ethernet@fe010000 {
+ 			      "mac_clk_tx", "clk_mac_refout",
+ 			      "aclk_mac", "pclk_mac",
+ 			      "clk_mac_speed", "ptp_ref";
++		nvmem-cells = <&otp_id>;
++		nvmem-cell-names = "unique-id";
+ 		resets = <&cru SRST_A_GMAC1>;
+ 		reset-names = "stmmaceth";
+ 		rockchip,grf = <&grf>;
+@@ -1150,6 +1152,7 @@ otp_cpu_version: cpu-version@8 {
+ 			};
+ 
+ 			otp_id: id@a {
++				compatible = "rockchip,cpuid";
+ 				reg = <0x0a 0x10>;
+ 			};
+ 

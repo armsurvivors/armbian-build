@@ -1,0 +1,551 @@
+From git@z Thu Jan  1 00:00:00 1970
+Subject: [PATCH v5 1/5] dt-bindings: nvmem: fixed-cell: Add Rockchip CPU ID
+From: Alexey Charkov <alchark@flipper.net>
+Date: Wed, 25 Nov 2026 23:36:38 +0400
+Message-Id: <20261125-rk3576-otp-cpuid-mac-v5-1-b3125c9a5fc8@flipper.net>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Rockchip SoCs ship with a unique CPU ID programmed into their OTP memory,
+and compatible bootloaders derive Ethernet MAC addresses from it, so that
+boards with no dedicated storage for one still get a stable address.
+Whether a board ends up with those addresses then depends on the
+bootloader patching them into the device tree.
+
+Describe the CPU ID cell with a compatible which also defines that
+derivation for Ethernet controllers referencing the cell as their unique
+ID, so that the addresses are available to anything which reads the
+device tree, whatever the boot flow. Index the addresses by the
+controller's "ethernetN" alias, which is how the bootloaders assign
+them. Keep the compatible vendor-wide, as only the location of the CPU
+ID differs between SoCs, and that is given by the reg property already.
+
+Plain "mac-base" does not fit: the CPU ID is not a MAC address in either
+of the formats it allows, and may require different processing vs. adding
+an offset to the base.
+
+Signed-off-by: Alexey Charkov <alchark@flipper.net>
+Reviewed-by: Rob Herring (Arm) <robh@kernel.org>
+Link: https://patch.msgid.link/20261125-rk3576-otp-cpuid-mac-v5-1-b3125c9a5fc8@flipper.net
+Signed-off-by: Ricardo Pardini <ricardo@pardini.net>
+---
+ .../bindings/nvmem/layouts/fixed-cell.yaml         | 24 ++++++++++++++++++++++
+ .../bindings/nvmem/layouts/fixed-layout.yaml       |  5 +++++
+ 2 files changed, 29 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/nvmem/layouts/fixed-cell.yaml b/Documentation/devicetree/bindings/nvmem/layouts/fixed-cell.yaml
+index 38e3ad50ff4f..3acf306612ad 100644
+--- a/Documentation/devicetree/bindings/nvmem/layouts/fixed-cell.yaml
++++ b/Documentation/devicetree/bindings/nvmem/layouts/fixed-cell.yaml
+@@ -19,6 +19,17 @@ properties:
+           addresses.
+           It can be stored in a plain binary format (cell length 6) or as an
+           ASCII text like "00:11:22:33:44:55" (cell length 17).
++      - const: rockchip,cpuid
++        description: >
++          Cell with the unique CPU ID of a Rockchip SoC (cell length 16).
++          An Ethernet controller referencing it as its "unique-id" NVMEM cell
++          derives its MAC address from it. The base of such addresses consists
++          of the first six octets of the SHA-256 digest of the 32-character
++          string of lowercase hexadecimal digits representing the 16 CPU ID
++          bytes in stored order, without separators or a terminator. In the
++          first octet, the multicast bit (bit 0) is then cleared and the
++          locally administered bit (bit 1) set. The number N of the
++          controller's "ethernetN" alias is XORed into the last octet.
+ 
+   reg:
+     maxItems: 1
+@@ -48,6 +59,19 @@ allOf:
+           const: 1
+       required:
+         - "#nvmem-cell-cells"
++  - if:
++      properties:
++        compatible:
++          contains:
++            const: rockchip,cpuid
++      required: [ compatible ]
++    then:
++      properties:
++        reg:
++          items:
++            - items:
++                - description: Offset of the CPU ID
++                - const: 16
+ 
+ required:
+   - reg
+diff --git a/Documentation/devicetree/bindings/nvmem/layouts/fixed-layout.yaml b/Documentation/devicetree/bindings/nvmem/layouts/fixed-layout.yaml
+index b01567f99284..a1935bb49282 100644
+--- a/Documentation/devicetree/bindings/nvmem/layouts/fixed-layout.yaml
++++ b/Documentation/devicetree/bindings/nvmem/layouts/fixed-layout.yaml
+@@ -56,6 +56,11 @@ examples:
+             #nvmem-cell-cells = <1>;
+         };
+ 
++        id@200 {
++            compatible = "rockchip,cpuid";
++            reg = <0x200 0x10>;
++        };
++
+         calibration@4000 {
+             reg = <0x4000 0x100>;
+         };
+
+-- 
+2.56.0
+
+From git@z Thu Jan  1 00:00:00 1970
+Subject: [PATCH v5 2/5] dt-bindings: net: ethernet-controller: Allow a
+ unique ID NVMEM cell
+From: Alexey Charkov <alchark@flipper.net>
+Date: Wed, 25 Nov 2026 23:36:39 +0400
+Message-Id: <20261125-rk3576-otp-cpuid-mac-v5-2-b3125c9a5fc8@flipper.net>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Boards without dedicated storage for a MAC address often still have an
+identifier unique to the device, such as a SoC serial number in OTP
+memory, and bootloaders on several platforms derive a stable MAC address
+from it. The device tree can only reference a stored MAC address, so
+such boards depend on the bootloader patching the derived one in.
+
+Allow referencing the unique ID as a "unique-id" NVMEM cell instead.
+Leave the derivation to the binding of the referenced cell, as it differs
+between platforms.
+
+Signed-off-by: Alexey Charkov <alchark@flipper.net>
+Reviewed-by: Rob Herring (Arm) <robh@kernel.org>
+Link: https://patch.msgid.link/20261125-rk3576-otp-cpuid-mac-v5-2-b3125c9a5fc8@flipper.net
+Signed-off-by: Ricardo Pardini <ricardo@pardini.net>
+---
+ .../devicetree/bindings/net/ethernet-controller.yaml          | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/net/ethernet-controller.yaml b/Documentation/devicetree/bindings/net/ethernet-controller.yaml
+index 30b2a335116e..6966270ff78b 100644
+--- a/Documentation/devicetree/bindings/net/ethernet-controller.yaml
++++ b/Documentation/devicetree/bindings/net/ethernet-controller.yaml
+@@ -24,10 +24,17 @@ properties:
+   nvmem-cells:
+     maxItems: 1
+     description:
+-      Reference to an nvmem node for the MAC address
++      Reference to an nvmem node for the MAC address, or for an identifier
++      unique to the device from which the MAC address is derived
+ 
+   nvmem-cell-names:
+-    const: mac-address
++    oneOf:
++      - const: mac-address
++      - const: unique-id
++        description:
++          Identifier unique to the device, such as a SoC serial number, from
++          which a stable MAC address is derived. How the address is derived
++          is defined by the binding of the referenced cell.
+ 
+   phy-connection-type:
+     description:
+
+-- 
+2.56.0
+
+From git@z Thu Jan  1 00:00:00 1970
+Subject: [PATCH v5 3/5] net: of_net: Derive MAC addresses from a unique
+ device ID
+From: Alexey Charkov <alchark@flipper.net>
+Date: Wed, 25 Nov 2026 23:36:40 +0400
+Message-Id: <20261125-rk3576-otp-cpuid-mac-v5-3-b3125c9a5fc8@flipper.net>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Bootloaders on several platforms derive a stable MAC address from an
+identifier unique to the chip, such as a SoC serial number in OTP
+memory, so that boards without dedicated storage for an address still
+get a persistent one. They patch the result into the device tree they
+pass on, which leaves kernels started any other way, e.g. straight from
+the SPL in Falcon mode, with a random address changing on every boot.
+
+Derive the address in of_get_mac_address() instead, as the last resort
+after any stored one, from a "unique-id" NVMEM cell. Doing it here
+rather than in individual drivers lets any controller with a device tree
+node use it, including PCIe ones. Pick the derivation by the compatible
+of the referenced cell, as the algorithms differ between vendors, and
+index the addresses by the device's "ethernetN" alias, which is how the
+bootloaders assign them to interfaces.
+
+Start with Rockchip, whose bootloaders hash the CPU ID as a lowercase
+hex string with SHA-256 and XOR the index into the last octet. Follow
+U-Boot's rockchip_setup_macaddr() exactly, so that both yield the same
+addresses.
+
+Suggested-by: Andrew Lunn <andrew@lunn.ch>
+Signed-off-by: Alexey Charkov <alchark@flipper.net>
+Tested-by: Ryan Leung <untilscour@protonmail.com> # RK3528 NanoPi R28S
+Reviewed-by: Andrew Lunn <andrew@lunn.ch>
+Link: https://patch.msgid.link/20261125-rk3576-otp-cpuid-mac-v5-3-b3125c9a5fc8@flipper.net
+Signed-off-by: Ricardo Pardini <ricardo@pardini.net>
+---
+ net/core/of_net.c | 105 ++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 103 insertions(+), 2 deletions(-)
+
+diff --git a/net/core/of_net.c b/net/core/of_net.c
+index 93ea425b9248..1f9858d2d444 100644
+--- a/net/core/of_net.c
++++ b/net/core/of_net.c
+@@ -4,7 +4,9 @@
+  *
+  * Initially copied out of arch/powerpc/kernel/prom_parse.c
+  */
++#include <crypto/sha2.h>
+ #include <linux/etherdevice.h>
++#include <linux/hex.h>
+ #include <linux/kernel.h>
+ #include <linux/of_net.h>
+ #include <linux/of_platform.h>
+@@ -97,6 +99,99 @@ int of_get_mac_address_nvmem(struct device_node *np, u8 *addr)
+ }
+ EXPORT_SYMBOL(of_get_mac_address_nvmem);
+ 
++#define ROCKCHIP_CPUID_LEN	16
++
++/*
++ * Rockchip bootloaders hash the CPU ID as a lowercase hex string with SHA-256
++ * and XOR the index into the last octet, see rockchip_setup_macaddr() in
++ * U-Boot's arch/arm/mach-rockchip/board.c.
++ */
++static int of_mac_from_rockchip_cpuid(const u8 *id, size_t len, int index,
++				      u8 *addr)
++{
++	char hex[ROCKCHIP_CPUID_LEN * 2];
++	u8 digest[SHA256_DIGEST_SIZE];
++
++	if (len != ROCKCHIP_CPUID_LEN || index > U8_MAX)
++		return -EINVAL;
++
++	bin2hex(hex, id, ROCKCHIP_CPUID_LEN);
++	sha256(hex, sizeof(hex), digest);
++
++	memcpy(addr, digest, ETH_ALEN);
++	addr[0] &= 0xfe;	/* clear the multicast bit */
++	addr[0] |= 0x02;	/* set the locally administered bit */
++	addr[5] ^= index;
++
++	return 0;
++}
++
++struct of_mac_unique_id {
++	const char *compatible;
++	int (*derive)(const u8 *id, size_t len, int index, u8 *addr);
++};
++
++/* Derivations by the compatible of the unique ID cell */
++static const struct of_mac_unique_id of_mac_unique_ids[] = {
++	{ "rockchip,cpuid", of_mac_from_rockchip_cpuid },
++};
++
++/*
++ * Derive a MAC address from a "unique-id" NVMEM cell the way the cell's
++ * binding defines it, indexed by the "ethernetN" alias of the device, as that
++ * is how bootloaders assign the derived addresses to interfaces.
++ */
++static int of_get_mac_address_unique_id(struct device_node *np, u8 *addr)
++{
++	const struct of_mac_unique_id *entry = NULL;
++	struct of_phandle_args cell_spec;
++	struct nvmem_cell *cell;
++	int index, alias, ret, i;
++	size_t len;
++	u8 *id;
++
++	index = of_property_match_string(np, "nvmem-cell-names", "unique-id");
++	if (index < 0)
++		return -ENOENT;
++
++	ret = of_parse_phandle_with_optional_args(np, "nvmem-cells",
++						  "#nvmem-cell-cells",
++						  index, &cell_spec);
++	if (ret)
++		return ret;
++
++	for (i = 0; i < ARRAY_SIZE(of_mac_unique_ids); i++) {
++		if (of_device_is_compatible(cell_spec.np,
++					    of_mac_unique_ids[i].compatible)) {
++			entry = &of_mac_unique_ids[i];
++			break;
++		}
++	}
++	of_node_put(cell_spec.np);
++	if (!entry)
++		return -EOPNOTSUPP;
++
++	alias = of_alias_get_id(np, "ethernet");
++	if (alias < 0)
++		return alias;
++
++	cell = of_nvmem_cell_get(np, "unique-id");
++	if (IS_ERR(cell))
++		return PTR_ERR(cell);
++
++	id = nvmem_cell_read(cell, &len);
++	nvmem_cell_put(cell);
++	if (IS_ERR(id))
++		return PTR_ERR(id);
++
++	ret = entry->derive(id, len, alias, addr);
++	kfree(id);
++	if (ret)
++		return ret;
++
++	return is_valid_ether_addr(addr) ? 0 : -EINVAL;
++}
++
+ /**
+  * of_get_mac_address()
+  * @np:		Caller's Device Node
+@@ -108,7 +203,9 @@ EXPORT_SYMBOL(of_get_mac_address_nvmem);
+  * because that is the default address. If that isn't set, then the obsolete
+  * 'address' is checked, just in case we're using an old device tree. If any
+  * of the above isn't set, then try to get MAC address from nvmem cell named
+- * 'mac-address'.
++ * 'mac-address'. As the last resort, derive one from an identifier unique to
++ * the device in an nvmem cell named 'unique-id', if the way to do so is known
++ * for that cell.
+  *
+  * Note that the 'address' property is supposed to contain a virtual address of
+  * the register set, but some DTS files have redefined that property to be the
+@@ -142,7 +239,11 @@ int of_get_mac_address(struct device_node *np, u8 *addr)
+ 	if (!ret)
+ 		return 0;
+ 
+-	return of_get_mac_address_nvmem(np, addr);
++	ret = of_get_mac_address_nvmem(np, addr);
++	if (!ret || ret == -EPROBE_DEFER)
++		return ret;
++
++	return of_get_mac_address_unique_id(np, addr);
+ }
+ EXPORT_SYMBOL(of_get_mac_address);
+ 
+
+-- 
+2.56.0
+
+From git@z Thu Jan  1 00:00:00 1970
+Subject: [PATCH v5 4/5] arm64: dts: rockchip: Move RK3576 OTP cells into a
+ fixed layout
+From: Alexey Charkov <alchark@flipper.net>
+Date: Wed, 25 Nov 2026 23:36:41 +0400
+Message-Id: <20261125-rk3576-otp-cpuid-mac-v5-4-b3125c9a5fc8@flipper.net>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+The RK3576 OTP describes its cells as direct children of the OTP node,
+which is the deprecated syntax predating NVMEM layouts. It does not
+allow a compatible on a cell, which describing the CPU ID cell needs.
+
+Move the cells into a fixed layout, as already done for RK3528, RK3562
+and RK356x. Labels and node names stay the same, so the cells keep their
+names and existing references keep working.
+
+Signed-off-by: Alexey Charkov <alchark@flipper.net>
+Link: https://patch.msgid.link/20261125-rk3576-otp-cpuid-mac-v5-4-b3125c9a5fc8@flipper.net
+Signed-off-by: Ricardo Pardini <ricardo@pardini.net>
+---
+ arch/arm64/boot/dts/rockchip/rk3576.dtsi | 105 ++++++++++++++++---------------
+ 1 file changed, 54 insertions(+), 51 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/rockchip/rk3576.dtsi b/arch/arm64/boot/dts/rockchip/rk3576.dtsi
+index 6f5780af4192..2e83a73ddbb2 100644
+--- a/arch/arm64/boot/dts/rockchip/rk3576.dtsi
++++ b/arch/arm64/boot/dts/rockchip/rk3576.dtsi
+@@ -2298,63 +2298,66 @@ rng: rng@2a410000 {
+ 		otp: otp@2a580000 {
+ 			compatible = "rockchip,rk3576-otp";
+ 			reg = <0x0 0x2a580000 0x0 0x400>;
+-			#address-cells = <1>;
+-			#size-cells = <1>;
+ 			clocks = <&cru CLK_OTPC_NS>, <&cru PCLK_OTPC_NS>,
+ 				 <&cru CLK_OTP_PHY_G>;
+ 			clock-names = "otp", "apb_pclk", "phy";
+ 			resets = <&cru SRST_OTPC_NS>, <&cru SRST_P_OTPC_NS>;
+ 			reset-names = "otp", "apb";
+ 
+-			/* Data cells */
+-			cpu_code: cpu-code@2 {
+-				reg = <0x02 0x2>;
+-			};
+-			otp_cpu_version: cpu-version@5 {
+-				reg = <0x05 0x1>;
+-				bits = <3 3>;
+-			};
+-			otp_id: id@a {
+-				reg = <0x0a 0x10>;
+-			};
+-			cpub_leakage: cpub-leakage@1e {
+-				reg = <0x1e 0x1>;
+-			};
+-			cpul_leakage: cpul-leakage@1f {
+-				reg = <0x1f 0x1>;
+-			};
+-			npu_leakage: npu-leakage@20 {
+-				reg = <0x20 0x1>;
+-			};
+-			gpu_leakage: gpu-leakage@21 {
+-				reg = <0x21 0x1>;
+-			};
+-			log_leakage: log-leakage@22 {
+-				reg = <0x22 0x1>;
+-			};
+-			bigcore_tsadc_trim: bigcore-tsadc-trim@24 {
+-				reg = <0x24 0x2>;
+-				bits = <0 10>;
+-			};
+-			litcore_tsadc_trim: litcore-tsadc-trim@26 {
+-				reg = <0x26 0x2>;
+-				bits = <0 10>;
+-			};
+-			ddr_tsadc_trim: ddr-tsadc-trim@28 {
+-				reg = <0x28 0x2>;
+-				bits = <0 10>;
+-			};
+-			npu_tsadc_trim: npu-tsadc-trim@2a {
+-				reg = <0x2a 0x2>;
+-				bits = <0 10>;
+-			};
+-			gpu_tsadc_trim: gpu-tsadc-trim@2c {
+-				reg = <0x2c 0x2>;
+-				bits = <0 10>;
+-			};
+-			soc_tsadc_trim: soc-tsadc-trim@64 {
+-				reg = <0x64 0x2>;
+-				bits = <0 10>;
++			nvmem-layout {
++				compatible = "fixed-layout";
++				#address-cells = <1>;
++				#size-cells = <1>;
++
++				cpu_code: cpu-code@2 {
++					reg = <0x02 0x2>;
++				};
++				otp_cpu_version: cpu-version@5 {
++					reg = <0x05 0x1>;
++					bits = <3 3>;
++				};
++				otp_id: id@a {
++					reg = <0x0a 0x10>;
++				};
++				cpub_leakage: cpub-leakage@1e {
++					reg = <0x1e 0x1>;
++				};
++				cpul_leakage: cpul-leakage@1f {
++					reg = <0x1f 0x1>;
++				};
++				npu_leakage: npu-leakage@20 {
++					reg = <0x20 0x1>;
++				};
++				gpu_leakage: gpu-leakage@21 {
++					reg = <0x21 0x1>;
++				};
++				log_leakage: log-leakage@22 {
++					reg = <0x22 0x1>;
++				};
++				bigcore_tsadc_trim: bigcore-tsadc-trim@24 {
++					reg = <0x24 0x2>;
++					bits = <0 10>;
++				};
++				litcore_tsadc_trim: litcore-tsadc-trim@26 {
++					reg = <0x26 0x2>;
++					bits = <0 10>;
++				};
++				ddr_tsadc_trim: ddr-tsadc-trim@28 {
++					reg = <0x28 0x2>;
++					bits = <0 10>;
++				};
++				npu_tsadc_trim: npu-tsadc-trim@2a {
++					reg = <0x2a 0x2>;
++					bits = <0 10>;
++				};
++				gpu_tsadc_trim: gpu-tsadc-trim@2c {
++					reg = <0x2c 0x2>;
++					bits = <0 10>;
++				};
++				soc_tsadc_trim: soc-tsadc-trim@64 {
++					reg = <0x64 0x2>;
++					bits = <0 10>;
++				};
+ 			};
+ 		};
+ 
+
+-- 
+2.56.0
+
+From git@z Thu Jan  1 00:00:00 1970
+Subject: [PATCH v5 5/5] arm64: dts: rockchip: Derive GMAC MAC addresses
+ from OTP on RK3576
+From: Alexey Charkov <alchark@flipper.net>
+Date: Wed, 25 Nov 2026 23:36:42 +0400
+Message-Id: <20261125-rk3576-otp-cpuid-mac-v5-5-b3125c9a5fc8@flipper.net>
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+RK3576 boards without dedicated storage for a MAC address only get a
+stable one if the bootloader derives it from the CPU ID and patches it
+into the device tree, which not every boot flow does.
+
+Mark the CPU ID cell as such and reference it from both GMACs as their
+unique ID, so that the addresses can be derived from the device tree
+alone, whatever the bootloader. Each GMAC gets the address of its
+"ethernetN" alias, as with the bootloaders. Boards which store a MAC
+address of their own can reference it instead.
+
+Note that the GMACs then depend on the OTP memory being accessible, as
+the thermal sensors already do for their trim values.
+
+Signed-off-by: Alexey Charkov <alchark@flipper.net>
+Link: https://patch.msgid.link/20261125-rk3576-otp-cpuid-mac-v5-5-b3125c9a5fc8@flipper.net
+Signed-off-by: Ricardo Pardini <ricardo@pardini.net>
+---
+ arch/arm64/boot/dts/rockchip/rk3576.dtsi | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/rockchip/rk3576.dtsi b/arch/arm64/boot/dts/rockchip/rk3576.dtsi
+index 2e83a73ddbb2..d14236c783b5 100644
+--- a/arch/arm64/boot/dts/rockchip/rk3576.dtsi
++++ b/arch/arm64/boot/dts/rockchip/rk3576.dtsi
+@@ -2070,6 +2070,8 @@ gmac0: ethernet@2a220000 {
+ 			interrupts = <GIC_SPI 293 IRQ_TYPE_LEVEL_HIGH>,
+ 				     <GIC_SPI 298 IRQ_TYPE_LEVEL_HIGH>;
+ 			interrupt-names = "macirq", "eth_wake_irq";
++			nvmem-cells = <&otp_id>;
++			nvmem-cell-names = "unique-id";
+ 			power-domains = <&power RK3576_PD_SDGMAC>;
+ 			resets = <&cru SRST_A_GMAC0>;
+ 			reset-names = "stmmaceth";
+@@ -2118,6 +2120,8 @@ gmac1: ethernet@2a230000 {
+ 			interrupts = <GIC_SPI 301 IRQ_TYPE_LEVEL_HIGH>,
+ 				     <GIC_SPI 306 IRQ_TYPE_LEVEL_HIGH>;
+ 			interrupt-names = "macirq", "eth_wake_irq";
++			nvmem-cells = <&otp_id>;
++			nvmem-cell-names = "unique-id";
+ 			power-domains = <&power RK3576_PD_SDGMAC>;
+ 			resets = <&cru SRST_A_GMAC1>;
+ 			reset-names = "stmmaceth";
+@@ -2317,6 +2321,7 @@ otp_cpu_version: cpu-version@5 {
+ 					bits = <3 3>;
+ 				};
+ 				otp_id: id@a {
++					compatible = "rockchip,cpuid";
+ 					reg = <0x0a 0x10>;
+ 				};
+ 				cpub_leakage: cpub-leakage@1e {
+
+-- 
+2.56.0
+
