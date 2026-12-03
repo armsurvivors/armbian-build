@@ -581,6 +581,8 @@
 				rtl_eth0: ethernet@0,0 {
 					compatible = "pci10ec,8125";
 					reg = <0x230000 0 0 0 0>;
+					nvmem-cells = <&otp_id>;
+					nvmem-cell-names = "unique-id";
 				};
 			};
 
@@ -595,6 +597,8 @@
 				rtl_eth1: ethernet@0,0 {
 					compatible = "pci10ec,8125";
 					reg = <0x240000 0 0 0 0>;
+					nvmem-cells = <&otp_id>;
+					nvmem-cell-names = "unique-id";
 				};
 			};
 		};
