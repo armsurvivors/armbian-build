@@ -237,6 +237,17 @@ function pre_customize_image__cloud_init_wait_for_timesyncd() {
 		TimeoutStartSec=${CLOUD_INIT_TIMESYNCD_TIMEOUT}
 	EOD
 
+	# Faster first sync. No NTP= so DHCP-provided servers (networkd) keep precedence; FallbackNTP stays the distro default.
+	mkdir -p "${SDCARD}"/etc/systemd/timesyncd.conf.d
+	cat <<- EOD > "${SDCARD}"/etc/systemd/timesyncd.conf.d/10-armbian-cloud-init.conf
+		# Faster first sync for cloud-init (CLOUD_INIT_TIMESYNCD)
+		[Time]
+		# Default 30s: wait after 10 failed attempts within 10s (eg. pool names failing DNS before DHCP is up)
+		ConnectionRetrySec=2
+		# Default 32s (minimum 16s): also the wait after a full pass over all servers failed
+		PollIntervalMinSec=16
+	EOD
+
 	# Network stage (cloud-init-network.service; cloud-init.service before cloud-init 24.3) after the clock is set
 	declare ci_unit
 	for ci_unit in cloud-init-network.service cloud-init.service; do
