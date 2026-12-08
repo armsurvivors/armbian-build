@@ -562,7 +562,7 @@
 		ranges;
 		#address-cells = <3>;
 		#size-cells = <2>;
-		bus-range = <0x20 0x2f>;
+		bus-range = <0x21 0x2f>;
 
 		pcie@0,0 {
 			device_type = "pci";
