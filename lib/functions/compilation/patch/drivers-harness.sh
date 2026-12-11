@@ -145,6 +145,9 @@ function kernel_drivers_prepare_harness() {
 	# git: remove tracked files, but not those in .gitignore
 	run_host_command_logged git clean -fd # no -x here
 
+	# Drivers 'rm -rf' their dirs, which takes the ignored build products (*.o, .*.cmd) with them; keep them aside.
+	kernel_drivers_harness_stash_ignored_files
+
 	for driver in "${drivers[@]}"; do
 		display_alert "Preparing driver" "${driver}" "info"
 
@@ -172,6 +175,35 @@ function kernel_drivers_prepare_harness() {
 	else
 		exit_with_error "Applying drivers didn't produce changes."
 	fi
+
+	kernel_drivers_harness_restore_ignored_files
+}
+
+# The harness runs in the kernel build worktree. Hardlink all git-ignored files (build products) into the worktree's
+# git dir (same filesystem), so that the ones the drivers delete can be put back afterwards, with their mtimes.
+# kbuild still rebuilds whatever's source actually changed.
+function kernel_drivers_harness_stash_ignored_files() {
+	declare git_dir
+	git_dir="$(git rev-parse --absolute-git-dir)"
+	kernel_drivers_harness_ignored_stash="${git_dir}/armbian-drivers-harness-ignored" # outer scope
+	run_host_command_logged rm -rf "${kernel_drivers_harness_ignored_stash:?}"
+	mkdir -p "${kernel_drivers_harness_ignored_stash}"
+	git ls-files -z --others --ignored --exclude-standard > "${kernel_drivers_harness_ignored_stash}.list"
+	xargs -0 --no-run-if-empty cp -a -l --parents -t "${kernel_drivers_harness_ignored_stash}" < "${kernel_drivers_harness_ignored_stash}.list"
+	display_alert "Drivers harness: stashed ignored files" "$(tr -cd '\0' < "${kernel_drivers_harness_ignored_stash}.list" | wc -c) files" "info"
+}
+
+function kernel_drivers_harness_restore_ignored_files() {
+	declare stash="${kernel_drivers_harness_ignored_stash:?}" file
+	declare -a missing=()
+	while IFS= read -r -d '' file; do
+		[[ -e "${file}" || -L "${file}" ]] || missing+=("${file}")
+	done < "${stash}.list"
+	if [[ ${#missing[@]} -gt 0 ]]; then
+		(cd "${stash}" && printf '%s\0' "${missing[@]}" | xargs -0 cp -a -l --parents -t "${kernel_work_dir}")
+	fi
+	display_alert "Drivers harness: restored ignored files" "${#missing[@]} files" "info"
+	run_host_command_logged rm -rf "${stash:?}" "${stash}.list"
 }
 
 function export_changes_as_patch_via_git_format_patch() {
