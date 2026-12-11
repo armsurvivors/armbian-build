@@ -1,4 +1,4 @@
-# @description Shrinks the final image's compressed footprint. Removes bulky rarely-needed firmware trees (`netronome`, `mrv`, `mellanox`), runs `zerofree` on the image's ext4 partitions after unmount so unused blocks compress away, and logs the largest directories via `du`. Partition discovery globs `${LOOP}p?`, so only single-digit partitions (`p1`-`p9`) are covered. Pulls in `fs-tools::zerofree`; enable it to produce smaller downloadable images.
+# @description Shrinks the final image's compressed footprint. Removes bulky rarely-needed firmware trees (`netronome`, `mrv`, `mellanox`), removes the APT package lists (the first `apt update` fetches them again), runs `zerofree` on the image's ext4 partitions after unmount so unused blocks compress away, and logs the largest directories via `du`. Partition discovery globs `${LOOP}p?`, so only single-digit partitions (`p1`-`p9`) are covered. Pulls in `fs-tools::zerofree`; enable it to produce smaller downloadable images.
 
 function add_host_dependencies__cleanup_space_final_image_zerofree() {
 	EXTRA_BUILD_DEPS+=("fs-tools::zerofree")
@@ -30,6 +30,13 @@ function post_umount_final_image__200_zerofree() {
 			display_alert "Extension: ${EXTENSION}: Skipping zerofreeing partition ${partDev} of type '${partType}'" "${EXTENSION}" "info"
 		fi
 	done
+}
+
+# Drop the APT package lists (~160 MiB): the first `apt update` fetches them again. Not in post_customize_image: core
+# copies the lists into the image after all customization hooks (apt_lists_copy_from_host_to_image_and_update).
+function pre_umount_final_image__900_remove_apt_lists() {
+	display_alert "Removing APT package lists" "${EXTENSION}" "info"
+	run_host_command_logged find "${MOUNT}/var/lib/apt/lists" -mindepth 1 -maxdepth 1 -type f ! -name lock -delete
 }
 
 function pre_umount_final_image__999_show_space_usage() {
