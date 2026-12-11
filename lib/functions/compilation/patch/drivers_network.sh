@@ -579,6 +579,41 @@ driver_uwe5622() {
 	fi
 }
 
+driver_swt6621s() {
+
+	# Wireless/Bluetooth drivers for the Seekwave SWT6621S (SV6160LITE) SDIO module, rk35xx vendor kernel only (Mekotronics R35)
+	# Firmware: armbian-firmware seekwave/ (found without firmware_dir); modules autoload by SDIO/platform alias
+
+	if [[ "${LINUXFAMILY}" == rk35xx && "${BRANCH}" == vendor ]]; then
+
+		# Attach to specific commit
+		local swt6621s_ver='commit:94265626c92f9ef34ab7196e31c9bb9f6126a456' # branch swt6621s; Commit date: Dec 11th, 2026 (please update when updating commit ref)
+
+		display_alert "Adding" "Wireless drivers for Seekwave SWT6621S ${swt6621s_ver}" "info"
+
+		fetch_from_repo "$GITHUB_SOURCE/rpardini/armbian-drivers" "armbian-drivers-swt6621s" "${swt6621s_ver}" "yes" # https://github.com/rpardini/armbian-drivers
+		cd "$kerneldir" || exit
+
+		rm -rf "$kerneldir/drivers/net/wireless/swt6621s"
+		mkdir -p "$kerneldir/drivers/net/wireless/swt6621s/"
+
+		# Copy the driver source (Kconfig, Makefile, swt6621s-config.h, include, the three module dirs)
+		cp -R "${SRC}/cache/sources/armbian-drivers-swt6621s/${swt6621s_ver#*:}"/swt6621s/src/{Kconfig,Makefile,swt6621s-config.h,include,seekwaveplatform_lite,swt6621s_wifi,swtbt4l} \
+			"$kerneldir/drivers/net/wireless/swt6621s"
+
+		# Add to section Makefile
+		echo "obj-\$(CONFIG_SWT6621S) += swt6621s/" >> "$kerneldir/drivers/net/wireless/Makefile"
+
+		# Add to Kconfig
+		sed -i '/source "drivers\/net\/wireless\/ti\/Kconfig"/a source "drivers\/net\/wireless\/swt6621s\/Kconfig"' \
+			"$kerneldir/drivers/net/wireless/Kconfig"
+
+		display_alert "Done adding" "Wireless drivers for Seekwave SWT6621S ${swt6621s_ver}" "info"
+	else
+		display_alert "Skipping" "Wireless drivers for Seekwave SWT6621S" "info"
+	fi
+}
+
 driver_rtl8723cs() {
 
 	# Wireless drivers for Realtek rtl8723cs chipsets
