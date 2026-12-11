@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Mekotronics R35 with a standard Windows MCE (RC6) remote, eg. the Rosewill one,
+ * instead of the factory NEC remotes.
+ *
+ * The vendor rockchip,remotectl-pwm decoder on pwm0_4ch_0 only does NEC, so it's
+ * disabled and the IR receiver pin (GPIO0_A3, PWM0_CH0_M1; external 10K pull-up)
+ * goes to gpio-ir-receiver + the kernel RC6 decoder. The driver name is
+ * gpio_ir_recv, which the kodi-gbm-rkmpp extension maps to its rc6_mce_kodi keymap.
+ * Wake from suspend by the remote (vendor PWM IR wakeup) is lost.
+ */
+
+/dts-v1/;
+
+#include "rk3539-mekotronics-r35.dts"
+
+/ {
+	model = "Mekotronics R35 (MCE IR)";
+
+	ir_receiver: ir-receiver {
+		compatible = "gpio-ir-receiver";
+		gpios = <&gpio0 RK_PA3 GPIO_ACTIVE_LOW>;
+		linux,rc-map-name = "rc-rc6-mce";
+		pinctrl-names = "default";
+		pinctrl-0 = <&ir_recv_pin>;
+	};
+};
+
+&pinctrl {
+	ir {
+		ir_recv_pin: ir-recv-pin {
+			rockchip,pins = <0 RK_PA3 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+};
+
+/*
+ * Disable the vendor IR decoder so it doesn't bind, and so its pinctrl doesn't
+ * remux GPIO0_A3 back to PWM0_CH0_M1.
+ */
+&pwm0_4ch_0 {
+	status = "disabled";
+	/delete-property/ pinctrl-0;
+	/delete-property/ pinctrl-names;
+};
