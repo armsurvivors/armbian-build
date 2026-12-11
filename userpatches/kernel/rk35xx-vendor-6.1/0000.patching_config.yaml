@@ -1,0 +1,9 @@
+config: # This is file 'userpatches/kernel/rk35xx-vendor-6.1/0000.patching_config.yaml'
+  # Core patch/kernel/rk35xx-vendor-6.1 has no config, so without this the dt/ folder here is ignored.
+  name: rk35xx-vendor-6.1
+  kind: kernel
+  type: vendor
+  dts-directories:
+    - { source: "dt", target: "arch/arm64/boot/dts/rockchip" }
+  auto-patch-dt-makefile:
+    - { directory: "arch/arm64/boot/dts/rockchip", config-var: "CONFIG_ARCH_ROCKCHIP" }
