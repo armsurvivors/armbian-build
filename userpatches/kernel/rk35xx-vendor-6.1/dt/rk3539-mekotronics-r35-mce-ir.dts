@@ -5,8 +5,8 @@
  *
  * The vendor rockchip,remotectl-pwm decoder on pwm0_4ch_0 only does NEC, so it's
  * disabled and the IR receiver pin (GPIO0_A3, PWM0_CH0_M1; external 10K pull-up)
- * goes to gpio-ir-receiver + the kernel RC6 decoder. The driver name is
- * gpio_ir_recv, which the kodi-gbm-rkmpp extension maps to its rc6_mce_kodi keymap.
+ * goes to gpio-ir-receiver + the kernel RC6 decoder, with the kernel's rc-rc6-mce
+ * keymap (driver gpio_ir_recv; ir-keytable can load another one).
  * Wake from suspend by the remote (vendor PWM IR wakeup) is lost.
  */
 
