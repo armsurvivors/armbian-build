@@ -63,6 +63,13 @@ update_initramfs() {
 		[[ -f "${chroot_target}${initrd_extra_file}" ]] && initrd_files_to_hash+=("${chroot_target}${initrd_extra_file}")
 	done
 
+	# Plymouth: the initramfs hook copies the selected theme. Debian selects it in /etc/plymouth/plymouthd.conf,
+	# Ubuntu with the default.plymouth alternative (a symlink, added to the manifest below).
+	declare initrd_plymouth_dir
+	for initrd_plymouth_dir in /etc/plymouth /usr/share/plymouth; do
+		[[ -d "${chroot_target}${initrd_plymouth_dir}" ]] && initrd_files_to_hash+=("${chroot_target}${initrd_plymouth_dir}")
+	done
+
 	if [[ $CRYPTROOT_ENABLE == yes ]]; then
 		if [[ $CRYPTROOT_SSH_UNLOCK == yes ]]; then
 			[[ -d "${chroot_target}/etc/dropbear-initramfs/" ]] && initrd_files_to_hash+=("${chroot_target}/etc/dropbear-initramfs/")
@@ -75,6 +82,11 @@ update_initramfs() {
 	find "${target_dir}" "${initrd_files_to_hash[@]}" -type f | parallel -X md5sum |
 		awk '{print $2 " - " $1}' |
 		sed -e "s|^${chroot_target}||g" | LC_ALL=C sort > "${initrd_cache_current_manifest_filepath}"
+
+	# find -type f skips symlinks: the Plymouth theme alternative (Ubuntu) goes in by its target.
+	if [[ -L "${chroot_target}/etc/alternatives/default.plymouth" ]]; then
+		echo "/etc/alternatives/default.plymouth -> $(readlink "${chroot_target}/etc/alternatives/default.plymouth")" >> "${initrd_cache_current_manifest_filepath}"
+	fi
 
 	initrd_hash="$(md5sum "${initrd_cache_current_manifest_filepath}" | cut -d ' ' -f 1)" # hash of the hashes.
 	initrd_cache_key="initrd.img-${initrd_kern_ver}-${initrd_hash}"
