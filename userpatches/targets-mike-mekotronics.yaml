@@ -1,0 +1,44 @@
+# Profile "mike-mekotronics" (userpatches/gha/gha_config.yaml): images for Mekotronics, released on GH Releases as meko-YY.MM.DD-run.
+# Not published to the apt repo. Images use the standard Armbian apt repo, not the custom one.
+
+common-gha-configs:
+  rpardini-gha: &rpardini-gha # keep in sync with targets.yaml
+    runners:
+      # ALL ON GHA! save kernel
+      default: "ubuntu-24.04-arm"
+      by-name:
+        kernel: [ "self-hosted", "Linux", 'armbian', "artifact-kernel" ]
+      by-name-and-arch:
+        rootfs-amd64: "ubuntu-latest"
+        image-amd64: "ubuntu-latest"
+
+targets:
+
+  meko-kodi:
+    configs: [ rpardini-generic ]
+    pipeline:
+      gha: *rpardini-gha
+    vars:
+      RELEASE: trixie
+      CLOUD_IMAGE: "no"
+      SKIP_ARMBIAN_REPO: "no"
+      SKIP_CUSTOM_REPO: "yes"
+    items:
+      - { BOARD: "mekotronics-r35", BRANCH: "vendor", ENABLE_EXTENSIONS: "kodi-gbm,rkdvlploader", RKDVLPLOADER_BUILD_GIT_URL: "https://github.com/armsurvivors/armbian-build", RKDVLPLOADER_BUILD_GIT_BRANCH: "extensions" } # R35 (RK3539), Kodi on vendor 6.1 + rkmpp; flashing loaders + README
+
+  meko-desktop:
+    enabled: false
+    configs: [ rpardini-generic ]
+    pipeline:
+      gha: *rpardini-gha
+    vars:
+      RELEASE: trixie
+      CLOUD_IMAGE: "no"
+      SKIP_ARMBIAN_REPO: "no"
+      SKIP_CUSTOM_REPO: "yes"
+      BUILD_MINIMAL: "no"
+      BUILD_DESKTOP: "yes"
+      DESKTOP_ENVIRONMENT: "kde-plasma"
+      DESKTOP_TIER: "minimal"
+    items:
+      - { BOARD: "mekotronics-r58x-pro", BRANCH: "edge" } # R58X-Pro (RK3588), mainline
