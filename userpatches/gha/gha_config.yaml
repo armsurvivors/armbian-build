@@ -11,3 +11,23 @@ userpatches_dir: "" # folder inside the userpatches repo; use "." if stuff is in
 
 ghcr_user: "${{ github.repository_owner }}"
 userpatches_config_for_prepare_job: "rpardini-generic" # use "" for no config file
+
+# Profiles: the "profile" dropdown of the workflow. The first one is the default, also used by scheduled runs.
+# - targets: targets file in userpatches (TARGETS_FILENAME).
+# - images: "input" = the skipImages input decides (scheduled: skip); "yes" = always build images.
+# - publish_repo: "yes" only for a profile with all the repo's targets: the reprepro config is regenerated from the run's
+#   targets and "clearvanished" deletes the distributions it doesn't list (a trixie-only run would drop bookworm/forky).
+# - release_prefix: prepended to the GH Release tag (YY.MM.DD-run); release_latest: "true"/"false" (make_latest).
+profiles:
+  - id: "default"
+    targets: "targets.yaml"
+    images: "input"
+    publish_repo: "yes"
+    release_prefix: ""
+    release_latest: "true"
+  - id: "mike-mekotronics"
+    targets: "targets-mike-mekotronics.yaml"
+    images: "yes"
+    publish_repo: "no"
+    release_prefix: "meko-"
+    release_latest: "false"

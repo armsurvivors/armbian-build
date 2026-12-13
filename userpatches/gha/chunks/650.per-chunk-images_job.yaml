@@ -69,8 +69,13 @@ jobs: # <TEMPLATE-IGNORE>
 
       - name: ${{matrix.desc}}
         id: build-one-image
+        env:
+          INVOCATION: "${{ matrix.invocation }}"
         run: |
-          bash ./compile.sh ${{ matrix.invocation }} ${{env.EXTRA_PARAMS_ALL_BUILDS}} ${{env.EXTRA_PARAMS_IMAGE_ARTIFACT}} ${{env.EXTRA_PARAMS_IMAGE}} OUTPUT_IMAGES_ONLY=yes
+          # The skipCustomRepo input only applies when the target doesn't set SKIP_CUSTOM_REPO itself (later params win).
+          skip_custom_repo="SKIP_CUSTOM_REPO=${{ github.event.inputs.skipCustomRepo || 'no' }}"
+          case "${INVOCATION}" in *"SKIP_CUSTOM_REPO="*) skip_custom_repo="" ;; esac # no double brackets: Jinja delimiters
+          bash ./compile.sh ${{ matrix.invocation }} ${{env.EXTRA_PARAMS_ALL_BUILDS}} ${{env.EXTRA_PARAMS_IMAGE_ARTIFACT}} ${{env.EXTRA_PARAMS_IMAGE}} ${skip_custom_repo} OUTPUT_IMAGES_ONLY=yes
 
       - name: "Logs: ${{ steps.build-one-image.outputs.logs_url }}"
         if: always()
@@ -84,6 +89,7 @@ jobs: # <TEMPLATE-IGNORE>
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.matrix_prep.outputs.images_release }}
+          make_latest: ${{ needs.matrix_prep.outputs.release_latest }}
           files: |
             output/images/*.zst
 
@@ -93,6 +99,7 @@ jobs: # <TEMPLATE-IGNORE>
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.matrix_prep.outputs.images_release }}
+          make_latest: ${{ needs.matrix_prep.outputs.release_latest }}
           files: |
             output/images/*.zst
 
