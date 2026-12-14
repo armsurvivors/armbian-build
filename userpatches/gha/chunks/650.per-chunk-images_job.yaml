@@ -3,7 +3,7 @@ on: # <TEMPLATE-IGNORE>
 jobs: # <TEMPLATE-IGNORE>
   "TEMPLATE-JOB-NAME": # <TEMPLATE-JOB-NAME>
     needs: [ "matrix_prep", "all-artifacts-and-repo-ready" ]
-    timeout-minutes: 60
+    timeout-minutes: 120 # the build, plus gh-release.sh's upload retries
     if: ${{ !failure() && !cancelled() && ( github.repository_owner == '[[org]]' ) && ( needs.matrix_prep.outputs.images-chunk-not-empty-[[chunk]] == 'yes' ) }} # <-- HERE: Chunk number.
     strategy:
       fail-fast: false # let other jobs try to complete if one fails
@@ -82,26 +82,15 @@ jobs: # <TEMPLATE-IGNORE>
         run: |
           echo "Logs: ${{ steps.build-one-image.outputs.logs_url }}"
 
-      # @TODO lets upload to GHR release ourselves instead of this shit
-      - name: Release ${{ matrix.board }}
-        id: release1
-        continue-on-error: true
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.matrix_prep.outputs.images_release }}
-          make_latest: ${{ needs.matrix_prep.outputs.release_latest }}
-          files: |
-            output/images/*.zst
-
-      - name: Release ${{ matrix.board }} (retry if 1st failed)
-        id: release2
-        if: ${{ steps.release1.outcome == 'failure'}}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.matrix_prep.outputs.images_release }}
-          make_latest: ${{ needs.matrix_prep.outputs.release_latest }}
-          files: |
-            output/images/*.zst
+      # Upload into the GH Release the prepare job created; gh, with retries and backoff: gh-release.sh.
+      - name: Release ${{ matrix.name }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: "${{ needs.matrix_prep.outputs.images_release }}"
+        run: |
+          shopt -s nullglob # the README is optional (EXT=rkdvlploader); without it the glob just vanishes
+          bash userpatches/gha/gh-release.sh upload "${RELEASE_TAG}" output/images/*.zst output/images/*.README.flashing.txt
 
       - name: Cleanup output images
         if: always()
