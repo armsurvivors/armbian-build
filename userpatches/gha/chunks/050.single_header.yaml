@@ -215,16 +215,16 @@ jobs:
           name: oci-positive-${{ github.run_number }} # named by run_number
           path: cache/oci/positive
 
-      # Create the (empty) GH Release; image jobs upload into it. The tag is per run, so it never exists yet.
+      # Create the (empty) GH Release; image jobs upload into it. The tag is per run, so it never exists yet. gh, with retries: gh-release.sh.
       - name: Prepare GH Release
-        uses: softprops/action-gh-release@v2
         if: ${{ steps.profile.outputs.skip_images == 'no' }}
-        with:
-          tag_name: "${{ steps.prepare-date-outputs.outputs.images_release }}"
-          target_commitish: "${{ github.sha }}"
-          name: "Images ${{ steps.prepare-date-outputs.outputs.images_release }}"
-          prerelease: false
-          make_latest: "${{ steps.profile.outputs.release_latest }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: "${{ steps.prepare-date-outputs.outputs.images_release }}"
+          RELEASE_LATEST: "${{ steps.profile.outputs.release_latest }}"
+        run: |
+          bash userpatches/gha/gh-release.sh create "${RELEASE_TAG}" "${{ github.sha }}" "Images ${RELEASE_TAG}" "${RELEASE_LATEST}"
 
     outputs:
       # not related to matrix
@@ -232,6 +232,5 @@ jobs:
       images_release: ${{ steps.prepare-date-outputs.outputs.images_release }}
       profile: ${{ steps.profile.outputs.profile }}
       publish_repo: ${{ steps.profile.outputs.publish_repo }}
-      release_latest: ${{ steps.profile.outputs.release_latest }}
       revision_release: ${{ steps.prepare-date-outputs.outputs.revision_release }}
 
