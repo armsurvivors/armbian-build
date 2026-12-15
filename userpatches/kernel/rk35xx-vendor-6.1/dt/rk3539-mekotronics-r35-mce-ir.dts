@@ -8,6 +8,9 @@
  * goes to gpio-ir-receiver + the kernel RC6 decoder, with the kernel's rc-rc6-mce
  * keymap (driver gpio_ir_recv; ir-keytable can load another one).
  * Wake from suspend by the remote (vendor PWM IR wakeup) is lost.
+ *
+ * Also runs the eMMC at HS400 (150 MHz, no enhanced strobe) instead of the
+ * default HS200: fine on Q2J96R (2 GB board), fails on the RX14MB 4 GB eMCP.
  */
 
 /dts-v1/;
@@ -15,7 +18,7 @@
 #include "rk3539-mekotronics-r35.dts"
 
 / {
-	model = "Mekotronics R35 (MCE IR)";
+	model = "Mekotronics R35 (MCE IR, eMMC HS400)";
 
 	ir_receiver: ir-receiver {
 		compatible = "gpio-ir-receiver";
@@ -42,4 +45,8 @@
 	status = "disabled";
 	/delete-property/ pinctrl-0;
 	/delete-property/ pinctrl-names;
+};
+
+&sdhci {
+	mmc-hs400-1_8v;
 };
