@@ -5,7 +5,7 @@ function extension_prepare_config__prepare_mluc() {
 	# crda is needed for linux-modules-extra which is essential albeit the name
 	# crda in turn depends on iw, wireless-regdb
 	remove_packages vnstat chrony unattended-upgrades rng-tools networkd-dispatcher hping3 selinux-policy-default dkms
-	#remove_packages armbian-config # contains the armbian neofetch. keep it
+	# no armbian-config here: common-rpardini.conf sets SKIP_ARMBIAN_CONFIG=yes for non-desktop builds (no armbian-config, no repo)
 	# remove most packages from additional: find . -name packages.additional | xargs cat  | sort | uniq | xargs echo
 	remove_packages alsa-utils aptitude avahi-autoipd cracklib-runtime evtest f2fs-tools f3 haveged \
 		iputils-arping libcrack2 libdigest-sha-perl \
