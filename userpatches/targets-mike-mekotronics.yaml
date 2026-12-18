@@ -27,7 +27,7 @@ targets:
       - { BOARD: "mekotronics-r35", BRANCH: "vendor", ENABLE_EXTENSIONS: "kodi-gbm,rkdvlploader", RKDVLPLOADER_BUILD_GIT_URL: "https://github.com/armsurvivors/armbian-build", RKDVLPLOADER_BUILD_GIT_BRANCH: "extensions" } # R35 (RK3539), Kodi on vendor 6.1 + rkmpp; flashing loaders + README
 
   meko-desktop:
-    enabled: false
+    enabled: true
     configs: [ rpardini-generic ]
     pipeline:
       gha: *rpardini-gha
@@ -38,7 +38,7 @@ targets:
       SKIP_CUSTOM_REPO: "yes"
       BUILD_MINIMAL: "no"
       BUILD_DESKTOP: "yes"
-      DESKTOP_ENVIRONMENT: "kde-plasma"
+      DESKTOP_ENVIRONMENT: "gnome"
       DESKTOP_TIER: "minimal"
     items:
       - { BOARD: "mekotronics-r58x-pro", BRANCH: "edge" } # R58X-Pro (RK3588), mainline
