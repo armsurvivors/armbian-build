@@ -22,6 +22,7 @@ targets:
       RELEASE: trixie
       CLOUD_IMAGE: "no"
       SKIP_ARMBIAN_REPO: "no"
+      SKIP_ARMBIAN_CONFIG: "no" # keep armbian-config (and its repo) on the Kodi image
       SKIP_CUSTOM_REPO: "yes"
     items:
       - { BOARD: "mekotronics-r35", BRANCH: "vendor", ENABLE_EXTENSIONS: "kodi-gbm,rkdvlploader", RKDVLPLOADER_BUILD_GIT_URL: "https://github.com/armsurvivors/armbian-build", RKDVLPLOADER_BUILD_GIT_BRANCH: "extensions" } # R35 (RK3539), Kodi on vendor 6.1 + rkmpp; flashing loaders + README
