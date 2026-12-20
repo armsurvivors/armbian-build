@@ -178,22 +178,35 @@ function export_ansi_logs() {
 		fi
 
 		if [[ "${SHARE_LOG:-"no"}" == "yes" ]]; then
+			# Upload zstd-compressed when possible: the paste server stores it as-is and the browser decompresses it.
+			# zstd records the size when it reads a file, which the server requires. Servers without /log/zstd get the plain log.
+			declare target_zst=""
+			if command -v zstd > /dev/null 2>&1; then
+				target_zst="${target_file}.zst"
+				zstd -q -19 -f -o "${target_zst}" "${target_file}" || target_zst=""
+			fi
 			declare -i some_paste_server_worked=0
+			declare paste_server upload_attempt
 			for paste_server in "${paste_servers[@]}"; do
-				declare paste_url="https://${paste_server}/log"
-				display_alert "SHARE_LOG=yes, uploading log" "uploading logs to '${paste_server}'" "info"
-				declare result_from_paste_server="undetermined"
-				result_from_paste_server=$(curl --silent --max-time 120 --data-binary "@${target_relative_to_src}" "${paste_url}" | xargs echo -n || true) # don't fail
-				# Check if the result_from_paste_server begin with https:// and the paste_server; if yes, it's a success, break the loop
-				if [[ "${result_from_paste_server}" == "https://${paste_server}/"* ]]; then
-					display_alert "Log uploaded, share URL:" "${result_from_paste_server}" ""
-					github_actions_add_output logs_url "${result_from_paste_server}" # set output for GitHub Actions
-					some_paste_server_worked=1
-					break
-				else
-					display_alert "Log upload failed, retrying with next server"
-				fi
+				declare -a upload_attempts=()
+				[[ -n "${target_zst}" ]] && upload_attempts+=("log/zstd|${target_zst}")
+				upload_attempts+=("log|${target_file}")
+				for upload_attempt in "${upload_attempts[@]}"; do
+					declare paste_url="https://${paste_server}/${upload_attempt%%|*}"
+					display_alert "SHARE_LOG=yes, uploading log" "uploading logs to '${paste_url}'" "info"
+					declare result_from_paste_server="undetermined"
+					result_from_paste_server=$(curl --silent --max-time 120 --data-binary "@${upload_attempt#*|}" "${paste_url}" | xargs echo -n || true) # don't fail
+					# Check if the result_from_paste_server begin with https:// and the paste_server; if yes, it's a success, break both loops
+					if [[ "${result_from_paste_server}" == "https://${paste_server}/"* ]]; then
+						display_alert "Log uploaded, share URL:" "${result_from_paste_server}" ""
+						github_actions_add_output logs_url "${result_from_paste_server}" # set output for GitHub Actions
+						some_paste_server_worked=1
+						break 2
+					fi
+				done
+				display_alert "Log upload failed, retrying with next server"
 			done
+			[[ -n "${target_zst}" ]] && rm -f "${target_zst}"
 			[[ ${some_paste_server_worked} -eq 0 ]] && display_alert "Log upload failed" "No paste server worked" "warn"
 		else
 			display_alert "Share log manually:" "use one of the commands below (or add SHARE_LOG=yes next time!)" "info"
@@ -201,6 +214,7 @@ function export_ansi_logs() {
 				declare paste_url="https://${paste_server}/log"
 				display_alert "Share log manually:" "curl --data-binary @${target_relative_to_src} ${paste_url}"
 			done
+			display_alert "Share log manually, compressed:" "zstd -19 -c ${target_relative_to_src} | curl --data-binary @- https://${paste_servers[0]}/log/zstd"
 		fi
 	fi
 
