@@ -97,28 +97,43 @@ Main() {
 		# Try to upload to paste servers
 		upload_success=false
 
+		# Upload gzip-compressed first (the paste server stores it as-is, the browser decompresses it);
+		# servers without /log/gzip get the plain text.
+		declare -a endpoints=("log")
+		command -v gzip > /dev/null 2>&1 && endpoints=("log/gzip" "log")
+
 		for paste_server in "${paste_servers[@]}"; do
-			echo "Sending to ${paste_server}..."
-			declare -i counter=0
+			for endpoint in "${endpoints[@]}"; do
+				echo "Sending to ${paste_server}/${endpoint}..."
+				declare -i counter=0
 
-			RedactIPs < "${temp_file}" |
-				curl -s --fail --connect-timeout 10 --max-time 30 --data-binary @- "https://${paste_server}/log"
-
-			# Save PIPESTATUS before any other command
-			pipe_status=("${PIPESTATUS[@]}")
-
-			# Check PIPESTATUS
-			for i in "${pipe_status[@]}"; do
-				counter=$((counter + 1))
-				if [[ $i -ne 0 ]]; then
-					echo "Failed (pipe ${counter} returned ${i})."
-					continue 2
+				if [[ "${endpoint}" == "log/gzip" ]]; then
+					RedactIPs < "${temp_file}" | gzip -c |
+						curl -s --fail --connect-timeout 10 --max-time 30 --data-binary @- "https://${paste_server}/${endpoint}"
+				else
+					RedactIPs < "${temp_file}" |
+						curl -s --fail --connect-timeout 10 --max-time 30 --data-binary @- "https://${paste_server}/${endpoint}"
 				fi
-			done
 
-			# If we get here, upload succeeded
-			upload_success=true
-			break
+				# Save PIPESTATUS before any other command
+				pipe_status=("${PIPESTATUS[@]}")
+
+				# Check PIPESTATUS
+				declare -i failed=0
+				for i in "${pipe_status[@]}"; do
+					counter=$((counter + 1))
+					if [[ $i -ne 0 ]]; then
+						echo "Failed (pipe ${counter} returned ${i})."
+						failed=1
+						break
+					fi
+				done
+				[[ ${failed} -ne 0 ]] && continue
+
+				# If we get here, upload succeeded
+				upload_success=true
+				break 2
+			done
 		done
 
 		if [ "$upload_success" = true ]; then
