@@ -284,13 +284,3 @@ function pre_customize_image__400_k8s_debfoster() {
 	display_alert "Debfoster: list of installed packages and their sizes" "after debfoster" "info"
 	chroot_sdcard dpkg-query -Wf '\${Installed-Size}\\t\${Package}\\n' "|" sort -n
 }
-
-function post_customize_image__900_k8s_cleanup_apt_stuff() {
-	display_alert "Cleaning up apt package lists and cache" "${EXTENSION}" "info"
-	chroot_sdcard "apt-get clean && rm -rf /var/lib/apt/lists"
-
-	# override the core function that would bring those back
-	function apt_lists_copy_from_host_to_image_and_update() {
-		display_alert "Skipping apt lists copy from host to image and update" "${EXTENSION}" "info"
-	}
-}
