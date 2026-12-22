@@ -43,3 +43,4 @@ targets:
       DESKTOP_TIER: "minimal"
     items:
       - { BOARD: "mekotronics-r58x-pro", BRANCH: "vendor", ENABLE_EXTENSIONS: "desktop-chrome-chromium,rkdvlploader", RKDVLPLOADER_BUILD_GIT_URL: "https://github.com/armsurvivors/armbian-build", RKDVLPLOADER_BUILD_GIT_BRANCH: "extensions" } # R58X-Pro (RK3588), GNOME + Google Chrome with hardware video decoding on vendor 6.1; flashing loaders + README
+      - { BOARD: "mekotronics-r35", BRANCH: "vendor", ENABLE_EXTENSIONS: "desktop-chrome-chromium,rkdvlploader", ROCKCHIP_VAAPI: "yes", RKDVLPLOADER_BUILD_GIT_URL: "https://github.com/armsurvivors/armbian-build", RKDVLPLOADER_BUILD_GIT_BRANCH: "extensions" } # R35 (RK3539), the same; ROCKCHIP_VAAPI=yes: automatic only on rk3588, experimental here
