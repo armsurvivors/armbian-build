@@ -78,6 +78,18 @@ function pre_customize_image__900_rockchip_vaapi() {
 	chroot_sdcard_apt_get_install "/root/${deb_file}" libegl-mesa0 libgles2 libgl1-mesa-dri
 	rm -v "${SDCARD}/root/${deb_file}" "${SDCARD}/root/rockchip-vaapi.debconf"
 
+	# The decoder's device nodes are root-only by default. The rk3588 family's BSP has a rule for them (60-media.rules),
+	# others, eg. rk35xx, don't.
+	if ! grep -rqs mpp_service "${SDCARD}/etc/udev/rules.d" "${SDCARD}/usr/lib/udev/rules.d"; then
+		display_alert "${EXTENSION}" "adding a udev rule: video group access to the decoder" "info"
+		mkdir -p "${SDCARD}/etc/udev/rules.d"
+		cat <<- 'ROCKCHIP_VAAPI_UDEV' > "${SDCARD}/etc/udev/rules.d/60-rockchip-vaapi.rules"
+			KERNEL=="mpp_service", MODE="0660", GROUP="video"
+			KERNEL=="rga", MODE="0660", GROUP="video"
+			SUBSYSTEM=="dma_heap", MODE="0660", GROUP="video"
+		ROCKCHIP_VAAPI_UDEV
+	fi
+
 	# AV1 in Chrome/Chromium: the driver fences its pictures with vgem, else bands of old frames can show. It must be
 	# loaded before the browser starts.
 	if [[ -n "$(find "${SDCARD}/usr/lib/modules" -name 'vgem.ko*' -print -quit)" ]]; then
