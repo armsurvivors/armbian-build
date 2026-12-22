@@ -42,4 +42,4 @@ targets:
       DESKTOP_ENVIRONMENT: "gnome"
       DESKTOP_TIER: "minimal"
     items:
-      - { BOARD: "mekotronics-r58x-pro", BRANCH: "edge" } # R58X-Pro (RK3588), mainline
+      - { BOARD: "mekotronics-r58x-pro", BRANCH: "vendor", ENABLE_EXTENSIONS: "desktop-chrome-chromium,rkdvlploader", RKDVLPLOADER_BUILD_GIT_URL: "https://github.com/armsurvivors/armbian-build", RKDVLPLOADER_BUILD_GIT_BRANCH: "extensions" } # R58X-Pro (RK3588), GNOME + Google Chrome with hardware video decoding on vendor 6.1; flashing loaders + README
