@@ -1,0 +1,90 @@
+#
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 Ricardo Pardini <ricardo@pardini.net>
+# This file is a part of the Armbian Build Framework https://github.com/armbian/build/
+#
+
+# @description Hardware video decoding for browsers on RK3588 vendor kernels: installs rockchip-vaapi (VA-API over Rockchip MPP, from github.com/armsurvivors/rockchip-vaapi; MPP and librga are linked in) and switches the GPU to panthor (Mesa). Does nothing on other boards and kernels, so other extensions can always enable it.
+#
+# Variables, all optional:
+# - ROCKCHIP_VAAPI: `auto` (default): only for BRANCH=vendor* on rk3588/rk3588s. `yes`: force it, eg. to try another Rockchip SoC
+#   with an MPP kernel. `no`: never.
+# - ROCKCHIP_VAAPI_RELEASE_TAG: rockchip-vaapi release tag. Default: the latest release.
+# - ROCKCHIP_VAAPI_PANTHOR_OVERLAY: `no` to not add the vendor panthor overlay on rk3588. Default `yes`.
+
+function extension_prepare_config__rockchip_vaapi() {
+	declare soc="${BOOT_SOC:-"$(basename "${BOOT_FDT_FILE:-none}" | cut -d- -f1)"}"
+	declare -g ROCKCHIP_VAAPI="${ROCKCHIP_VAAPI:-"auto"}"
+	declare -g ROCKCHIP_VAAPI_ACTIVE="no"
+	case "${ROCKCHIP_VAAPI}" in
+		auto) [[ "${BRANCH}" == vendor* && "${soc}" == rk3588* ]] && ROCKCHIP_VAAPI_ACTIVE="yes" ;;
+		yes) ROCKCHIP_VAAPI_ACTIVE="yes" ;;
+		no) ;;
+		*) exit_with_error "${EXTENSION}: ROCKCHIP_VAAPI must be auto, yes or no. ROCKCHIP_VAAPI: ${ROCKCHIP_VAAPI}" ;;
+	esac
+	if [[ "${ROCKCHIP_VAAPI_ACTIVE}" != "yes" ]]; then
+		display_alert "${EXTENSION}" "not for ${BOARD} ${BRANCH}: no rockchip-vaapi video decoding" "info"
+		return 0
+	fi
+
+	if [[ ! "${RELEASE}" =~ ^(trixie|forky|resolute)$ ]]; then
+		exit_with_error "${EXTENSION} needs RELEASE trixie, forky or resolute (rockchip-vaapi has packages for those). RELEASE: ${RELEASE}"
+	fi
+	declare -g ROCKCHIP_VAAPI_RELEASE_TAG="${ROCKCHIP_VAAPI_RELEASE_TAG:-"latest"}"
+
+	# The rk3588 vendor kernel binds kbase to the GPU, which needs Mali blobs; the overlay switches it to panthor (Mesa).
+	# See kodi-gbm for why only rk3588, and why the full overlay name.
+	declare panthor_overlay="rockchip-rk3588-panthor-gpu"
+	if [[ "${ROCKCHIP_VAAPI_PANTHOR_OVERLAY:-yes}" == "yes" && "${BRANCH}" == vendor* && "${soc}" == rk3588* ]]; then
+		if [[ " ${DEFAULT_OVERLAYS//,/ } " != *" ${panthor_overlay} "* && " ${DEFAULT_OVERLAYS//,/ } " != *" panthor-gpu "* ]]; then
+			display_alert "${EXTENSION}" "${soc} vendor: adding ${panthor_overlay} to DEFAULT_OVERLAYS" "info"
+			declare -g DEFAULT_OVERLAYS="${DEFAULT_OVERLAYS:+"${DEFAULT_OVERLAYS} "}${panthor_overlay}"
+		fi
+	fi
+	return 0
+}
+
+function pre_customize_image__900_rockchip_vaapi() {
+	[[ "${ROCKCHIP_VAAPI_ACTIVE}" == "yes" ]] || return 0
+	declare repo_url="https://github.com/armsurvivors/rockchip-vaapi"
+	declare release_tag="${ROCKCHIP_VAAPI_RELEASE_TAG}"
+
+	# "latest": the tag that the releases/latest redirect points to (no API call, no rate limit).
+	if [[ "${release_tag}" == "latest" ]]; then
+		declare latest_url
+		latest_url="$(curl --silent --show-error --fail --location --retry 3 --output /dev/null --write-out '%{url_effective}' "${repo_url}/releases/latest")"
+		release_tag="${latest_url##*/releases/tag/}"
+		[[ -n "${release_tag}" && "${release_tag}" != "${latest_url}" ]] || exit_with_error "${EXTENSION}: could not resolve the latest release of ${repo_url}: ${latest_url}"
+	fi
+
+	declare deb_file="rockchip-vaapi_${ARCH}_${RELEASE}.deb"
+	declare down_url="${repo_url}/releases/download/${release_tag}/${deb_file}"
+	declare down_dir="${SRC}/cache/rockchip-vaapi"
+	declare full_deb_path="${down_dir}/${release_tag}_${deb_file}"
+	display_alert "${EXTENSION}" "Adding ${deb_file} from release ${release_tag}" "info"
+
+	mkdir -p "${down_dir}"
+	if [[ ! -f "${full_deb_path}" ]]; then
+		display_alert "${EXTENSION}" "Downloading ${down_url}" "info"
+		do_with_retries 3 wget --progress=dot:mega --local-encoding=UTF-8 --output-document="${full_deb_path}.tmp" "${down_url}"
+		mv -v "${full_deb_path}.tmp" "${full_deb_path}"
+	fi
+
+	# No system-wide environment variables: libva finds the driver by itself with panthor, and the package's variables
+	# would turn off the sandbox of Firefox's media process.
+	cp -v "${full_deb_path}" "${SDCARD}/root/${deb_file}"
+	echo "rockchip-vaapi rockchip-vaapi/configure-environment boolean false" > "${SDCARD}/root/rockchip-vaapi.debconf"
+	chroot_sdcard debconf-set-selections /root/rockchip-vaapi.debconf
+	chroot_sdcard_apt_get_install "/root/${deb_file}" libegl-mesa0 libgles2 libgl1-mesa-dri
+	rm -v "${SDCARD}/root/${deb_file}" "${SDCARD}/root/rockchip-vaapi.debconf"
+
+	# AV1 in Chrome/Chromium: the driver fences its pictures with vgem, else bands of old frames can show. It must be
+	# loaded before the browser starts.
+	if [[ -n "$(find "${SDCARD}/usr/lib/modules" -name 'vgem.ko*' -print -quit)" ]]; then
+		mkdir -p "${SDCARD}/etc/modules-load.d"
+		echo "vgem" > "${SDCARD}/etc/modules-load.d/rockchip-vaapi.conf"
+	else
+		display_alert "${EXTENSION}" "this kernel has no vgem module: AV1 can flicker in Chrome/Chromium" "wrn"
+	fi
+	return 0
+}
