@@ -2,6 +2,10 @@
 
 # Featured feed for the MOTD tips (35-armbian-tips). Keep the cached copy
 # unless the download is complete, valid JSON.
+# EXTERNAL_ACCESS=no in /etc/default/armbian-external-access: no download.
+[[ -f /etc/default/armbian-external-access ]] && . /etc/default/armbian-external-access
+[[ "${EXTERNAL_ACCESS:-yes}" == "no" ]] && exit 0
+
 FEATURED=/var/lib/armbian/featured.json
 mkdir -p "${FEATURED%/*}"
 tmp=$(mktemp "${FEATURED}.XXXXXX") || exit 0
