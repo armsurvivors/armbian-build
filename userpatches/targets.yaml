@@ -147,7 +147,7 @@ targets:
         RELEASE: trixie
     items:
       # In the cluster right now
-      #- { BOARD: "rpi4b", BRANCH: "current" }
+      - { BOARD: "rpi4b", BRANCH: "current" }
       - { BOARD: "cm3588-nas" }
       - { BOARD: "mekotronics-r58x-pro", BRANCH: edge }
       - { BOARD: "radxa-nio-12l", ENABLE_EXTENSIONS: "ufs,cloud-metadata,k8s" }
