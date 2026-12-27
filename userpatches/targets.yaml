@@ -134,6 +134,7 @@ targets:
     enabled: yes # keep, for sbcs tinkerbell
     configs: [ rpardini-generic ]
     pipeline:
+      build-image: no # don't build images for this target ("no" here is a boolean, not string)
       gha: *rpardini-gha
     vars:
       BRANCH: "edge"
@@ -173,6 +174,7 @@ targets:
     enabled: no # not for now
     configs: [ rpardini-generic ]
     pipeline:
+      build-image: no # don't build images for this target ("no" here is a boolean, not string)
       gha: *rpardini-gha
     vars:
       BRANCH: "edge"
@@ -184,6 +186,7 @@ targets:
       debian-testing:
         RELEASE: trixie
     items:
+      - { BOARD: "thinkpad-x13s", BRANCH: "edge" }
       - { BOARD: "odroidhc4" }
       - { BOARD: "aml-t95z-plus" }
       - { BOARD: "cm3588-nas", BRANCH: "vendor" }
@@ -218,7 +221,6 @@ targets:
       debian-stable:
         RELEASE: trixie
     items:
-      - { BOARD: "thinkpad-x13s", BRANCH: "edge" }
       - { BOARD: uefi-x86, ENABLE_EXTENSIONS: "cloud-metadata-qcow2-initrd" } # for elquicko x86
       - { BOARD: uefi-arm64, ENABLE_EXTENSIONS: "cloud-metadata-qcow2-initrd" } # for elquicko arm64
       #- { BOARD: uefi-x86, ENABLE_EXTENSIONS: "cloud-metadata-qcow2-initrd,k8s" }
